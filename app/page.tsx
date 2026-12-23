@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { ScoreRing } from "@/components/ScoreRing";
+import { shrinkPhoto } from "@/lib/photo";
 
 type Category = { name: string; score: number; icon: string; comment: string };
 type Improvement = { priority: string; title: string; detail: string; product: string };
@@ -14,17 +15,15 @@ type Result = {
   improvements: Improvement[];
 };
 
-const SAMPLE_SCORES = [
-  { score: 82, type: "リラックス巣ごもり型", user: "30代女性" },
-  { score: 67, type: "都会型ミニマル", user: "20代男性" },
-  { score: 91, type: "ナチュラル安眠型", user: "40代女性" },
-  { score: 54, type: "情報過多型", user: "30代男性" },
+const EXAMPLES = [
+  { score: 82, type: "リラックス巣ごもり型" },
+  { score: 67, type: "都会型ミニマル" },
+  { score: 91, type: "ナチュラル安眠型" },
+  { score: 54, type: "情報過多型" },
 ];
 
 export default function Home() {
-  const [imageB64, setImageB64] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [mediaType, setMediaType] = useState("image/jpeg");
   const [result, setResult] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,18 +31,15 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = (file: File) => {
-    if (!file?.type.startsWith("image/")) return;
-    setMediaType(file.type);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string;
-      setImageB64(dataUrl.split(",")[1]);
-      setPreview(dataUrl);
-      setResult(null);
-      setError(null);
-    };
-    reader.readAsDataURL(file);
+  const handleFile = async (file: File) => {
+    setResult(null);
+    setError(null);
+    try {
+      setPreview(await shrinkPhoto(file));
+    } catch {
+      setPreview(null);
+      setError("この写真は開けませんでした。別の写真でお試しください。");
+    }
   };
 
   const STEPS = ["寝室を認識中...", "光環境を分析中...", "電子機器を検出中...", "スコアを算出中..."];
@@ -56,7 +52,7 @@ export default function Home() {
   }, [loading]);
 
   const analyze = async () => {
-    if (!imageB64) return;
+    if (!preview) return;
     setLoading(true);
     setLoadingStep(0);
     setError(null);
@@ -64,14 +60,13 @@ export default function Home() {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: imageB64, mediaType }),
+        body: JSON.stringify({ image: preview.split(",")[1], mediaType: "image/jpeg" }),
       });
-      if (!res.ok) throw new Error("API error");
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      setResult(data);
-    } catch (e: any) {
-      setError(e.message || "分析に失敗しました。");
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setResult(data);
+      else setError(data.error || "採点できませんでした。もう一度お試しください。");
+    } catch {
+      setError("通信できませんでした。電波のよい所でお試しください。");
     }
     setLoading(false);
   };
@@ -83,7 +78,7 @@ export default function Home() {
     ? `🌙 私の寝室スコアは ${result.totalScore}点！\n🛏️ ${result.sleepType}\n\nRoomScore AIで診断 👉 ${shareUrl}`
     : "";
 
-  const reset = () => { setResult(null); setImageB64(null); setPreview(null); setError(null); };
+  const reset = () => { setResult(null); setPreview(null); setError(null); };
   const barColor = (s: number) => s >= 80 ? "#4ade80" : s >= 60 ? "#facc15" : s >= 40 ? "#fb923c" : "#f87171";
   const prioColor: Record<string, string> = { "高": "#f87171", "中": "#fb923c", "低": "#4ade80" };
 
@@ -99,7 +94,7 @@ export default function Home() {
       <div className="fixed inset-0 -z-10">
         <div className="absolute inset-0 bg-[#030711]" />
         <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-indigo-900/10 rounded-full blur-[120px]" />
-        <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-cyan-900/8 rounded-full blur-[100px]" />
+        <div className="absolute bottom-0 right-1/4 w-[500px] h-[500px] bg-cyan-900/10 rounded-full blur-[100px]" />
         <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(rgba(148,163,184,0.03) 1px, transparent 1px)", backgroundSize: "32px 32px" }} />
       </div>
 
@@ -121,7 +116,7 @@ export default function Home() {
         {!preview && !result && (
           <div className="pt-8 pb-6">
             <div className="flex justify-center mb-6 animate-fade-up">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/8 border border-indigo-500/15 text-[11px] font-semibold text-indigo-300">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/15 text-[11px] font-semibold text-indigo-300">
                 <span className="w-1 h-1 rounded-full bg-indigo-400" />
                 Claude Vision AI で即時分析
               </div>
@@ -174,15 +169,12 @@ export default function Home() {
 
             {/* Sample */}
             <div className="mt-10 animate-fade-up" style={{ animationDelay: "0.4s" }}>
-              <p className="text-[10px] font-bold text-slate-600 tracking-[0.2em] uppercase text-center mb-3">Recent scores</p>
+              <p className="text-[10px] font-bold text-slate-600 tracking-[0.2em] uppercase text-center mb-3">採点の例</p>
               <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                {SAMPLE_SCORES.map((s, i) => (
+                {EXAMPLES.map((s, i) => (
                   <div key={i} className="flex-shrink-0 flex items-center gap-2.5 bg-slate-800/30 border border-slate-700/30 rounded-xl px-3.5 py-2.5">
                     <span className="text-lg font-black" style={{ color: barColor(s.score) }}>{s.score}</span>
-                    <div>
-                      <p className="text-[11px] font-bold text-slate-400">{s.type}</p>
-                      <p className="text-[10px] text-slate-600">{s.user}</p>
-                    </div>
+                    <p className="text-[11px] font-bold text-slate-400">{s.type}</p>
                   </div>
                 ))}
               </div>
@@ -276,7 +268,7 @@ export default function Home() {
                   <div className="h-1 bg-slate-800 rounded-full overflow-hidden mb-2">
                     <div className="h-full rounded-full transition-all duration-[1200ms] ease-out" style={{ width: `${cat.score}%`, background: barColor(cat.score), transitionDelay: `${0.3 + i * 0.08}s` }} />
                   </div>
-                  <p className="text-[10px] text-slate-500 leading-snug">{cat.comment}</p>
+                  <p className="text-xs text-slate-400 leading-snug">{cat.comment}</p>
                 </div>
               ))}
             </div>
@@ -293,9 +285,9 @@ export default function Home() {
                     </span>
                     <div className="flex-1">
                       <p className="text-[13px] font-bold text-slate-200 mb-0.5">{item.title}</p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">{item.detail}</p>
+                      <p className="text-xs text-slate-400 leading-relaxed">{item.detail}</p>
                       {item.product && (
-                        <div className="inline-flex items-center gap-1.5 mt-2 bg-cyan-500/8 border border-cyan-500/12 px-2.5 py-1 rounded-lg text-[10px] text-cyan-300 font-semibold">
+                        <div className="inline-flex items-center gap-1.5 mt-2 bg-cyan-500/10 border border-cyan-500/15 px-2.5 py-1 rounded-lg text-[10px] text-cyan-300 font-semibold">
                           🛒 {item.product}
                         </div>
                       )}
@@ -314,7 +306,7 @@ export default function Home() {
                   𝕏 Post
                 </button>
                 <button onClick={() => window.open(`https://line.me/R/msg/text/?${encodeURIComponent(shareText)}`, "_blank")}
-                  className="py-3 rounded-xl bg-[#06C755]/8 border border-[#06C755]/15 text-xs font-bold text-[#06C755] hover:bg-[#06C755]/15 active:scale-[0.97] transition-all">
+                  className="py-3 rounded-xl bg-[#06C755]/10 border border-[#06C755]/15 text-xs font-bold text-[#06C755] hover:bg-[#06C755]/15 active:scale-[0.97] transition-all">
                   💬 LINE
                 </button>
                 <button onClick={handleCopy}
@@ -331,11 +323,11 @@ export default function Home() {
                 <div className="inline-flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/15 rounded-full px-3 py-1 text-[10px] font-semibold text-emerald-300 mb-3">
                   💤 睡眠の質をもっと改善
                 </div>
-                <p className="text-sm font-bold text-slate-200 mb-1">GLP-1ダイエット × 睡眠改善</p>
-                <p className="text-[11px] text-slate-500 leading-relaxed mb-4">科学的根拠に基づいた情報で、睡眠とダイエットを同時に改善</p>
+                <p className="text-sm font-bold text-slate-200 mb-1">あなたの睡眠タイプは？</p>
+                <p className="text-[11px] text-slate-500 leading-relaxed mb-4">質問に答えると、16タイプの中からあなたの眠り方が分かります</p>
                 <a href="https://esleep-clinic.jp/" target="_blank" rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white px-6 py-2.5 rounded-xl text-sm font-extrabold transition-colors">
-                  eSleep を見る →
+                  睡眠タイプを調べる →
                 </a>
               </div>
             </div>

@@ -4,9 +4,9 @@
 
 ## Stack
 
-- **Next.js 14** (App Router)
+- **Next.js 16** (App Router)
 - **Supabase** (DB + Auth)
-- **Claude Vision API** (画像分析)
+- **Claude API**（写真の採点。既定は `claude-haiku-5-5`。`ANTHROPIC_MODEL` で変えられる）
 - **Tailwind CSS**
 - **Vercel** (ホスティング)
 
@@ -36,7 +36,6 @@ npx vercel
 # 環境変数をVercelに設定
 npx vercel env add ANTHROPIC_API_KEY
 npx vercel env add NEXT_PUBLIC_SUPABASE_URL
-npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY
 npx vercel env add SUPABASE_SERVICE_ROLE_KEY
 npx vercel env add NEXT_PUBLIC_APP_URL
 ```
@@ -44,7 +43,7 @@ npx vercel env add NEXT_PUBLIC_APP_URL
 ## 機能
 
 - 📸 寝室写真アップロード
-- 🤖 Claude Vision APIで6カテゴリ分析
+- 🤖 Claude APIで6カテゴリ分析
 - 📊 100点満点スコア + カテゴリ別バー
 - 💡 優先度付き改善提案 + おすすめ商品
 - 🏷️ 睡眠タイプ診断
