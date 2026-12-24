@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { AnalysisError, analyzeRoom, MEDIA_TYPES, type MediaType } from "@/lib/analysis";
 import { saveResult } from "@/lib/results";
@@ -20,7 +21,18 @@ const isTooFrequent = (ip: string): boolean => {
   return false;
 };
 
-const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+const fail = (error: string, status: number, reason?: string) =>
+  NextResponse.json({ error, reason }, { status });
+
+/** どこで止まったかの短い印。画面には出さない。鍵や写真のことは入れない */
+const reasonOf = (error: unknown): string => {
+  if (error instanceof Anthropic.APIError) {
+    return ["ai", error.status ?? "network", error.errorCode ?? error.type ?? "unknown"].join(":");
+  }
+  return error instanceof Anthropic.AnthropicError ? "ai:no-key" : "server";
+};
+/** 待っても直らない止まり方（鍵、支払い、モデルの終了）。「少し待って」と案内しない */
+const NEEDS_OWNER = /^ai:(no-key|40[1-4]:)|credit|billing/;
 
 export async function POST(req: NextRequest) {
   const { image, mediaType = "image/jpeg" } = await req.json().catch(() => ({}));
@@ -37,7 +49,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ...result, id: await saveResult(result) });
   } catch (error) {
     if (error instanceof AnalysisError) return fail(error.message, 422);
-    console.error("analysis failed", error);
-    return fail("いま採点できません。少し待ってから、もう一度お試しください。", 502);
+    const reason = reasonOf(error);
+    console.error("analysis failed", reason, error);
+    return NEEDS_OWNER.test(reason)
+      ? fail("いま、採点をお休みしています。再開まで、しばらくお待ちください。", 503, reason)
+      : fail("いま採点できません。少し待ってから、もう一度お試しください。", 502, reason);
   }
 }
