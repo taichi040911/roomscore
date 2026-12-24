@@ -1,15 +1,10 @@
-import { createClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
+import { findResult } from "@/lib/results";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
-
-type Props = { params: { id: string } };
+type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { data } = await supabase.from("room_scores").select("*").eq("id", params.id).single();
+  const data = await findResult((await params).id);
   if (!data) return { title: "RoomScore AI" };
   const ogUrl = `/api/og?score=${data.total_score}&type=${encodeURIComponent(data.sleep_type)}`;
   return {
@@ -25,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ResultPage({ params }: Props) {
-  const { data } = await supabase.from("room_scores").select("*").eq("id", params.id).single();
+  const data = await findResult((await params).id);
 
   if (!data) {
     return (
@@ -77,7 +72,7 @@ export default async function ResultPage({ params }: Props) {
               <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
                 <div className="h-full rounded-full" style={{ width: `${cat.score}%`, background: barColor(cat.score) }} />
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-600">{cat.comment}</p>
+              <p className="mt-0.5 text-xs text-slate-400">{cat.comment}</p>
             </div>
           ))}
         </div>
@@ -93,7 +88,7 @@ export default async function ResultPage({ params }: Props) {
                 </span>
                 <span className="text-sm font-extrabold text-slate-200">{item.title}</span>
               </div>
-              <p className="text-xs text-slate-500">{item.detail}</p>
+              <p className="text-xs text-slate-400">{item.detail}</p>
             </div>
           ))}
         </div>

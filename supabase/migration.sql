@@ -8,14 +8,14 @@ create table if not exists public.room_scores (
   categories jsonb not null,
   improvements jsonb not null,
   image_path text,
-  user_agent text,
-  referrer text
+  user_agent text, -- 使っていない（2026-12 から保存をやめた）
+  referrer text    -- 同上
 );
 
--- RLS
+-- 読み書きはサーバ（service_role）だけが行う。決まりを作らないので、ほかからは読めない
 alter table public.room_scores enable row level security;
-create policy "Anyone can insert" on public.room_scores for insert with check (true);
-create policy "Anyone can read own" on public.room_scores for select using (true);
+drop policy if exists "Anyone can insert" on public.room_scores;
+drop policy if exists "Anyone can read own" on public.room_scores;
 
 -- Index for analytics
 create index idx_room_scores_created on public.room_scores (created_at desc);
