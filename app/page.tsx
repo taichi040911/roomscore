@@ -3,17 +3,10 @@
 import { useState, useRef, useEffect } from "react";
 import { ScoreRing } from "@/components/ScoreRing";
 import { shrinkPhoto } from "@/lib/photo";
+import { requestScore } from "@/lib/analysis-response";
+import { createFlow, EMPTY, type PhotoState } from "@/lib/photo-flow";
 
-type Category = { name: string; score: number; icon: string; comment: string };
-type Improvement = { priority: string; title: string; detail: string; product: string };
-type Result = {
-  id: string | null;
-  totalScore: number;
-  sleepType: string;
-  oneLineAdvice: string;
-  categories: Category[];
-  improvements: Improvement[];
-};
+const STEPS = ["寝室を認識中...", "光環境を分析中...", "電子機器を検出中...", "スコアを算出中..."];
 
 const EXAMPLES = [
   { score: 82, type: "リラックス巣ごもり型" },
@@ -23,26 +16,18 @@ const EXAMPLES = [
 ];
 
 export default function Home() {
-  const [preview, setPreview] = useState<string | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<PhotoState>(EMPTY);
+  const [flow] = useState(() => createFlow(shrinkPhoto, requestScore, setView));
   const [loadingStep, setLoadingStep] = useState(0);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const { photo: preview, result } = view;
+  const reading = view.phase === "reading";
+  const loading = view.phase === "scoring";
+  const retry = view.phase === "score-error";
+  const selectPhoto = () => fileRef.current?.click();
 
-  const handleFile = async (file: File) => {
-    setResult(null);
-    setError(null);
-    try {
-      setPreview(await shrinkPhoto(file));
-    } catch {
-      setPreview(null);
-      setError("この写真は開けませんでした。別の写真でお試しください。");
-    }
-  };
-
-  const STEPS = ["寝室を認識中...", "光環境を分析中...", "電子機器を検出中...", "スコアを算出中..."];
+  useEffect(() => flow.dispose, [flow]);
 
   useEffect(() => {
     if (!loading) return;
@@ -51,24 +36,14 @@ export default function Home() {
     return () => clearInterval(t);
   }, [loading]);
 
-  const analyze = async () => {
-    if (!preview) return;
-    setLoading(true);
+  const analyze = () => {
     setLoadingStep(0);
-    setError(null);
-    try {
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: preview.split(",")[1], mediaType: "image/jpeg" }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) setResult(data);
-      else setError(data.error || "採点できませんでした。もう一度お試しください。");
-    } catch {
-      setError("通信できませんでした。電波のよい所でお試しください。");
-    }
-    setLoading(false);
+    void flow.analyze();
+  };
+
+  const reset = () => {
+    setCopied(false);
+    flow.reset();
   };
 
   const shareUrl = result?.id
@@ -78,7 +53,6 @@ export default function Home() {
     ? `🌙 私の寝室スコアは ${result.totalScore}点！\n🛏️ ${result.sleepType}\n\nRoomScore AIで診断 👉 ${shareUrl}`
     : "";
 
-  const reset = () => { setResult(null); setPreview(null); setError(null); };
   const barColor = (s: number) => s >= 80 ? "#4ade80" : s >= 60 ? "#facc15" : s >= 40 ? "#fb923c" : "#f87171";
   const prioColor: Record<string, string> = { "高": "#f87171", "中": "#fb923c", "低": "#4ade80" };
 
@@ -112,8 +86,18 @@ export default function Home() {
 
       <main className="relative z-10 max-w-2xl mx-auto px-5 pb-16">
 
+        <input
+          ref={fileRef} type="file" accept="image/*" className="hidden" aria-label="寝室の写真"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0] ?? null;
+            // 同じ写真でも、選び直したときには新しく読み込む。
+            event.currentTarget.value = "";
+            void flow.select(file);
+          }}
+        />
+
         {/* ============ HERO ============ */}
-        {!preview && !result && (
+        {!preview && !reading && (
           <div className="pt-8 pb-6">
             <div className="flex justify-center mb-6 animate-fade-up">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/15 text-[11px] font-semibold text-indigo-300">
@@ -133,10 +117,8 @@ export default function Home() {
 
             {/* Upload */}
             <div className="animate-fade-up" style={{ animationDelay: "0.2s" }}>
-              <button onClick={() => fileRef.current?.click()}
+              <button onClick={selectPhoto}
                 className="group w-full relative overflow-hidden rounded-2xl border border-slate-700/50 bg-slate-800/30 hover:bg-slate-800/50 hover:border-indigo-500/30 transition-all duration-300 p-8 cursor-pointer">
-                <input ref={fileRef} type="file" accept="image/*" className="hidden"
-                  onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
                 <div className="flex flex-col items-center gap-4">
                   <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500/15 to-cyan-500/15 border border-indigo-500/20 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform duration-300">📸</div>
                   <div className="text-center">
@@ -147,6 +129,12 @@ export default function Home() {
                 <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none bg-gradient-to-t from-indigo-500/5 to-transparent" />
               </button>
             </div>
+
+            {view.phase === "read-error" && (
+              <p role="alert" className="mt-4 rounded-xl border border-rose-400/25 bg-rose-950/30 p-4 text-center text-sm text-rose-200">
+                この写真は開けませんでした。別の写真を選んでください。
+              </p>
+            )}
 
             {/* Steps */}
             <div className="mt-10 animate-fade-up" style={{ animationDelay: "0.3s" }}>
@@ -192,50 +180,56 @@ export default function Home() {
         )}
 
         {/* ============ PREVIEW ============ */}
-        {preview && !result && (
-          <div className="pt-4 animate-fade-up">
-            <div className="relative rounded-2xl overflow-hidden border border-slate-700/50 mb-4">
-              <img src={preview} alt="寝室" className="w-full block" />
-              <button onClick={() => fileRef.current?.click()}
-                className="absolute top-3 right-3 bg-black/60 backdrop-blur-sm text-[11px] text-slate-300 font-semibold px-3 py-1.5 rounded-lg border border-white/10">
-                📷 変更
+        {(reading || (preview && !result)) && (
+          <section aria-label="写真の確認" className="pt-4">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h1 className="text-lg font-bold text-slate-50">写真の確認</h1>
+              <button onClick={selectPhoto}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 text-sm font-bold text-slate-100 hover:bg-slate-800">
+                <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4" />
+                </svg>
+                写真を変更
               </button>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden"
-                onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
             </div>
 
-            <button onClick={analyze} disabled={loading}
-              className={`w-full py-4 rounded-2xl font-extrabold text-[15px] text-white transition-all duration-300
-                ${loading ? "bg-slate-800 cursor-wait" : "bg-gradient-to-r from-indigo-600 to-cyan-500 shadow-[0_8px_32px_rgba(99,102,241,0.25)] hover:shadow-[0_8px_40px_rgba(99,102,241,0.35)] active:scale-[0.99]"}`}>
-              {loading ? (
-                <div className="flex flex-col items-center gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-indigo-400/30 border-t-indigo-400 rounded-full animate-spin" />
-                    <span className="text-slate-300 text-sm">{STEPS[loadingStep]}</span>
-                  </div>
-                  <div className="flex gap-1 mt-1">
-                    {STEPS.map((_, i) => (
-                      <div key={i} className={`h-1 rounded-full transition-all duration-500 ${i <= loadingStep ? "w-6 bg-indigo-400" : "w-2 bg-slate-700"}`} />
-                    ))}
-                  </div>
-                </div>
-              ) : "寝室を分析する →"}
-            </button>
-          </div>
-        )}
+            <div className="mb-4 overflow-hidden rounded-2xl border border-slate-700/60 bg-slate-900/60">
+              {preview ? (
+                <img src={preview} alt="選択した寝室の写真" className="block max-h-[52svh] w-full object-contain" />
+              ) : (
+                <p className="py-24 text-center text-sm text-slate-200">写真を読み込んでいます…</p>
+              )}
+            </div>
 
-        {error && (
-          <div className="mt-4 bg-red-950/30 border border-red-900/30 rounded-xl p-4 text-center text-sm text-red-300 animate-fade-up">
-            ⚠️ {error}
-          </div>
+            {retry && (
+              <p role="alert" className="mb-4 rounded-xl border border-rose-400/25 bg-rose-950/30 p-4 text-center text-sm leading-relaxed text-rose-200">
+                {view.error instanceof Error ? view.error.message : "採点できませんでした。もう一度お試しください。"}
+              </p>
+            )}
+            <button onClick={analyze} disabled={reading || loading}
+              className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-[15px] font-extrabold text-white transition-colors
+                ${reading || loading ? "bg-slate-800 cursor-wait" : "bg-gradient-to-r from-indigo-600 to-cyan-700 shadow-[0_8px_32px_rgba(99,102,241,0.25)] hover:brightness-110 active:scale-[0.99]"}`}>
+              {(reading || loading) && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-400/30 border-t-indigo-300 motion-reduce:animate-none" />}
+              <span aria-live="polite">
+                {reading ? "写真を準備中…" : loading ? STEPS[loadingStep] : retry ? "この写真でもう一度試す" : "寝室を分析する →"}
+              </span>
+            </button>
+            <p className="mt-3 text-center text-xs leading-relaxed text-slate-400">
+              {loading ? "写真を変えると、今の採点結果は表示されません。" :
+                retry ? "写真を選び直すこともできます。" : "分析を始めるまで、この写真は送信されません。"}
+            </p>
+            <button onClick={reset} className="mx-auto mt-2 block min-h-11 px-5 text-sm text-slate-300 underline underline-offset-4 hover:text-white">
+              写真を外す
+            </button>
+          </section>
         )}
 
         {/* ============ RESULTS ============ */}
-        {result && (
+        {preview && result && (
           <div className="pt-4">
             {/* Score Hero */}
-            <div className="relative rounded-3xl overflow-hidden mb-6 animate-fade-up">
-              <img src={preview!} alt="寝室" className="w-full block brightness-[0.3] scale-105" />
+            <div className="relative mb-6 aspect-[2/1] min-h-60 overflow-hidden rounded-3xl animate-fade-up">
+              <img src={preview} alt="採点した寝室の写真" className="block h-full w-full object-cover brightness-[0.3] scale-105" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#030711] via-[#030711]/60 to-transparent" />
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <ScoreRing score={result.totalScore} size={140} />
