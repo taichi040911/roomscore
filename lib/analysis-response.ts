@@ -2,6 +2,21 @@ import type { Analysis } from "./analysis";
 
 export type Result = Analysis & { id: string | null };
 
+/** エラー本文の文言が変わっても、次の操作は HTTP ステータスで決める。 */
+export class ScoreRequestError extends Error {
+  readonly action: "change" | "later" | "retry";
+
+  constructor(status: number, message?: string) {
+    const change = status === 400 || status === 413 || status === 422;
+    const later = status === 429 || status === 503;
+    const fallback = change ? "この写真は採点できませんでした。別の写真を選んでください。" :
+      later ? "いま採点できません。時間をおいてお試しください。" :
+        "採点できませんでした。もう一度お試しください。";
+    super(message || fallback);
+    this.action = change ? "change" : later ? "later" : "retry";
+  }
+}
+
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown) => typeof v === "string" && v.trim().length > 0;
@@ -35,10 +50,8 @@ export async function requestScore(photo: string, signal: AbortSignal): Promise<
   });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = record(body) && typeof body.error === "string" && body.error.trim()
-      ? body.error
-      : "採点できませんでした。もう一度お試しください。";
-    throw new Error(message);
+    const message = record(body) && typeof body.error === "string" ? body.error.trim() : undefined;
+    throw new ScoreRequestError(response.status, message);
   }
   if (!isResult(body)) throw new Error("採点結果を読み取れませんでした。もう一度お試しください。");
   return body;

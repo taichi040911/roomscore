@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { ScoreRing } from "@/components/ScoreRing";
 import { shrinkPhoto } from "@/lib/photo";
-import { requestScore } from "@/lib/analysis-response";
+import { requestScore, ScoreRequestError } from "@/lib/analysis-response";
 import { createFlow, EMPTY, type PhotoState } from "@/lib/photo-flow";
 
 const STEPS = ["寝室を認識中...", "光環境を分析中...", "電子機器を検出中...", "スコアを算出中..."];
@@ -25,6 +25,11 @@ export default function Home() {
   const reading = view.phase === "reading";
   const loading = view.phase === "scoring";
   const retry = view.phase === "score-error";
+  const action = retry && view.error instanceof ScoreRequestError ? view.error.action : "retry";
+  const needsPhoto = action === "change";
+  const buttonLabel = reading ? "写真を準備中…" : loading ? STEPS[loadingStep] :
+    needsPhoto ? "別の写真を選ぶ" : action === "later" ? "時間をおいて再試行" :
+      retry ? "この写真でもう一度試す" : "寝室を分析する →";
   const selectPhoto = () => fileRef.current?.click();
 
   useEffect(() => flow.dispose, [flow]);
@@ -206,17 +211,17 @@ export default function Home() {
                 {view.error instanceof Error ? view.error.message : "採点できませんでした。もう一度お試しください。"}
               </p>
             )}
-            <button onClick={analyze} disabled={reading || loading}
+            <button onClick={needsPhoto ? selectPhoto : analyze} disabled={reading || loading}
               className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-[15px] font-extrabold text-white transition-colors
                 ${reading || loading ? "bg-slate-800 cursor-wait" : "bg-gradient-to-r from-indigo-600 to-cyan-700 shadow-[0_8px_32px_rgba(99,102,241,0.25)] hover:brightness-110 active:scale-[0.99]"}`}>
               {(reading || loading) && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-400/30 border-t-indigo-300 motion-reduce:animate-none" />}
-              <span aria-live="polite">
-                {reading ? "写真を準備中…" : loading ? STEPS[loadingStep] : retry ? "この写真でもう一度試す" : "寝室を分析する →"}
-              </span>
+              <span aria-live="polite">{buttonLabel}</span>
             </button>
             <p className="mt-3 text-center text-xs leading-relaxed text-slate-400">
               {loading ? "写真を変えると、今の採点結果は表示されません。" :
-                retry ? "写真を選び直すこともできます。" : "分析を始めるまで、この写真は送信されません。"}
+                needsPhoto ? "写真を選んだだけでは送信されません。" :
+                  retry ? "再試行すると、この写真をもう一度送信します。" :
+                    "分析を始めるまで、この写真は送信されません。"}
             </p>
             <button onClick={reset} className="mx-auto mt-2 block min-h-11 px-5 text-sm text-slate-300 underline underline-offset-4 hover:text-white">
               写真を外す
