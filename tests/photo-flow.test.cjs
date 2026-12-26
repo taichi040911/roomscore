@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createFlow } = require("../.test-build/photo-flow.js");
+const { createFlow } = require("../.test-build/lib/photo-flow.js");
 
 // Resolve in an explicit order, including responses that ignore an abort.
 const settle = () => new Promise(resolve => setImmediate(resolve));

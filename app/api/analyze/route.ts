@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
-import { AnalysisError, analyzeRoom, MEDIA_TYPES, type MediaType } from "@/lib/analysis";
-import { saveResult } from "@/lib/results";
+import { AnalysisError, analyzeRoom, MEDIA_TYPES, type MediaType } from "../../../lib/analysis";
+import { saveResult } from "../../../lib/results";
 
 export const maxDuration = 60;
 

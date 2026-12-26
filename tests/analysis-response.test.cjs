@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isResult, requestScore } = require("../.test-build/analysis-response.js");
+const { isResult, requestScore } = require("../.test-build/lib/analysis-response.js");
 
 const part = { name: "光環境", icon: "💡", score: 80, comment: "例" };
 const tip = { priority: "高", title: "例", detail: "説明", product: "" };

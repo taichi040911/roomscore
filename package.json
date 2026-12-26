@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsc --strict --target es2020 --module commonjs --skipLibCheck --esModuleInterop --rootDir lib --outDir .test-build lib/photo-flow.ts lib/analysis-response.ts && node --test tests/*.test.cjs"
+    "test": "tsc -p tsconfig.test.json && node --test tests/*.test.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

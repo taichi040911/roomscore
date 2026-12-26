@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "es2020",
+    "module": "commonjs",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "noEmitOnError": true,
+    "rootDir": ".",
+    "outDir": ".test-build"
+  },
+  "files": ["app/api/analyze/route.ts", "lib/photo-flow.ts", "lib/analysis-response.ts"]
+}

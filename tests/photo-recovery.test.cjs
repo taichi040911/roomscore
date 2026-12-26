@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createFlow } = require("../.test-build/photo-flow.js");
-const { requestScore } = require("../.test-build/analysis-response.js");
+const { createFlow } = require("../.test-build/lib/photo-flow.js");
+const { requestScore } = require("../.test-build/lib/analysis-response.js");
 
 // Use the actual request/response code. Only the file reader and HTTP are simulated.
 const A = "data:image/jpeg;base64,QQ==";

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { requestScore } = require("../.test-build/analysis-response.js");
+const { requestScore } = require("../.test-build/lib/analysis-response.js");
 
 for (const [status, action] of [
   [400, "change"], [413, "change"], [422, "change"],
