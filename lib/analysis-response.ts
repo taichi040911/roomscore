@@ -40,9 +40,14 @@ export function isResult(value: unknown): value is Result {
 }
 
 export async function requestScore(photo: string, signal: AbortSignal): Promise<Result> {
+  // ボタンを押すたびに新規作成。通信層が同じリクエストを再送するときだけ同じ番号になる。
+  const operation = globalThis.crypto?.randomUUID?.();
   const response = await fetch("/api/analyze", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(operation ? { "X-Analysis-Id": operation } : {}),
+    },
     body: JSON.stringify({ image: photo.split(",")[1], mediaType: "image/jpeg" }),
     signal,
   }).catch(() => {

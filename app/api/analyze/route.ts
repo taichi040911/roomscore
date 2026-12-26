@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
 import { AnalysisError, analyzeRoom, MEDIA_TYPES, type MediaType } from "../../../lib/analysis";
 import { saveResult } from "../../../lib/results";
+import { recentReplies, replyKey } from "../../../lib/recent-replies";
 
 export const maxDuration = 60;
 
@@ -34,25 +35,39 @@ const reasonOf = (error: unknown): string => {
 /** 待っても直らない止まり方（鍵、支払い、モデルの終了）。「少し待って」と案内しない */
 const NEEDS_OWNER = /^ai:(no-key|40[1-4]:)|credit|billing/;
 
+async function score(image: string, mediaType: MediaType) {
+  try {
+    const result = await analyzeRoom(image, mediaType);
+    return { status: 200, body: { ...result, id: await saveResult(result) } };
+  } catch (error) {
+    if (error instanceof AnalysisError) return { status: 422, body: { error: error.message } };
+    const reason = reasonOf(error);
+    console.error("analysis failed", reason, error);
+    return NEEDS_OWNER.test(reason)
+      ? { status: 503, body: { error: "いま、採点をお休みしています。再開まで、しばらくお待ちください。", reason } }
+      : { status: 502, body: { error: "いま採点できません。少し待ってから、もう一度お試しください。", reason } };
+  }
+}
+
+const replies = recentReplies<Awaited<ReturnType<typeof score>>>();
+
 export async function POST(req: NextRequest) {
-  const { image, mediaType = "image/jpeg" } = await req.json().catch(() => ({}));
+  const { image, mediaType = "image/jpeg" } = (await req.json().catch(() => null)) ?? {};
   if (typeof image !== "string" || !image || !MEDIA_TYPES.includes(mediaType)) {
     return fail("写真を選んでください。", 400);
   }
   if (image.length > MAX_BASE64) return fail("写真が大きすぎます。別の写真でお試しください。", 413);
-  if (isTooFrequent(req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown")) {
-    return fail("続けて採点できる回数を超えました。10分ほど待ってからお試しください。", 429);
+  const sender = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  const key = replyKey(sender, req.headers.get("x-analysis-id"), mediaType, image);
+  let pending = replies.get(key);
+  if (!pending) {
+    if (isTooFrequent(sender)) {
+      return fail("続けて採点できる回数を超えました。10分ほど待ってからお試しください。", 429);
+    }
+    pending = score(image, mediaType);
+    replies.remember(key, pending);
   }
-
-  try {
-    const result = await analyzeRoom(image, mediaType as MediaType);
-    return NextResponse.json({ ...result, id: await saveResult(result) });
-  } catch (error) {
-    if (error instanceof AnalysisError) return fail(error.message, 422);
-    const reason = reasonOf(error);
-    console.error("analysis failed", reason, error);
-    return NEEDS_OWNER.test(reason)
-      ? fail("いま、採点をお休みしています。再開まで、しばらくお待ちください。", 503, reason)
-      : fail("いま採点できません。少し待ってから、もう一度お試しください。", 502, reason);
-  }
+  // レスポンス本体は一度しか読めないので、受信ごとに作り直す。
+  const { status, body } = await pending;
+  return NextResponse.json(body, { status });
 }
