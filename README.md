@@ -27,6 +27,10 @@ cp .env.example .env.local
 npm run dev
 ```
 
+## ローカルでの動作確認
+
+Node.js 20.9 以降で `npm ci` の後に `npm test` を実行します。写真の選び直し、通信の失敗、重複した採点の防止まで、外部の採点APIとデータベースを使わず確認できます。画面での確認項目と制約は [NEXT.md](./NEXT.md) にあります。
+
 ## Vercel デプロイ
 
 ```bash
