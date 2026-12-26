@@ -198,3 +198,18 @@ test("synchronous exceptions are reported to the current selection", async () =>
   await settle();
   assert.deepEqual(events.at(-1), { phase: "score-error", photo: "A", result: null, error });
 });
+
+test("unmount cancels the request without publishing a new state", async () => {
+  const s = session();
+  await s.ready();
+  const req = await s.send();
+  const n = s.events.length;
+  s.flow.dispose();
+  assert.equal(req.signal.aborted, true);
+  req.resolve("too late");
+  await settle();
+  assert.equal(s.events.length, n);
+  // React may run effect cleanup and setup again in development.
+  await s.ready("B", "preview B");
+  s.expect("ready", "preview B");
+});

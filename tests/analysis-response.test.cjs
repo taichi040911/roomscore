@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isResult } = require("../.test-build/analysis-response.js");
+const { isResult, requestScore } = require("../.test-build/analysis-response.js");
 
 const part = { name: "光環境", icon: "💡", score: 80, comment: "例" };
 const tip = { priority: "高", title: "例", detail: "説明", product: "" };
@@ -62,4 +62,35 @@ test("both lists and every item are checked, including middle items", () => {
   }
   for (const priority of ["高め", "低 ", "", "中高", ["高"]])
     check({ ...good, improvements: [{ ...tip, priority }] }, false);
+});
+
+test("request sends the current JPEG and cancellation signal, accepts an unsaved score", async t => {
+  const { signal } = new AbortController();
+  const mock = t.mock.method(globalThis, "fetch", async () => Response.json(good));
+  assert.deepEqual(await requestScore("data:image/jpeg;base64,dGVzdA==", signal), good);
+  assert.equal(mock.mock.calls.length, 1);
+  const [url, options] = mock.mock.calls[0].arguments;
+  assert.equal(url, "/api/analyze");
+  assert.equal(options.method, "POST");
+  assert.equal(options.signal, signal);
+  assert.deepEqual(JSON.parse(options.body), { image: "dGVzdA==", mediaType: "image/jpeg" });
+});
+
+test("bad success or error responses never become shareable, no internal reason shown", async t => {
+  const mock = t.mock.method(globalThis, "fetch", async () => new Response("<h1>no data</h1>"));
+  const get = () => requestScore("data:image/jpeg;base64,dGVzdA==", new AbortController().signal);
+  await assert.rejects(get, /採点結果を読み取れませんでした/);
+  for (const body of [null, {}, { ...good, categories: [null] }]) {
+    mock.mock.mockImplementation(async () => Response.json(body));
+    await assert.rejects(get, /採点結果を読み取れませんでした/);
+  }
+  for (const status of [400, 413, 422, 429, 502, 503]) {
+    mock.mock.mockImplementation(async () =>
+      Response.json({ error: "画面用メッセージ", reason: "internal" }, { status }));
+    await assert.rejects(get, { message: "画面用メッセージ" });
+  }
+  mock.mock.mockImplementation(async () => Response.json({ error: {} }, { status: 502 }));
+  await assert.rejects(get, /採点できませんでした/);
+  mock.mock.mockImplementation(async () => { throw new TypeError("network"); });
+  await assert.rejects(get, /通信できませんでした/);
 });
