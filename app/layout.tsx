@@ -2,19 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RoomScore AI — 寝室の睡眠環境をAIがスコアリング",
-  description:
-    "寝室の写真をアップロードするだけ。AIが光・温度・整頓度など6項目を分析し、睡眠環境を100点満点で採点。改善アドバイス付き。",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://roomscore.app"),
-  openGraph: {
-    title: "RoomScore AI — あなたの寝室は何点？",
-    description: "AIが寝室を分析して睡眠環境をスコアリング。無料で診断。",
-    images: ["/api/og?score=85&type=リラックス巣ごもり型"],
-    type: "website",
-    locale: "ja_JP",
-  },
-  twitter: { card: "summary_large_image" },
-  robots: { index: true, follow: true },
+  title: "RoomScore AI は終わりました",
+  description: "寝室の写真の採点は終わりました。",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
